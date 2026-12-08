@@ -68,7 +68,57 @@ The mobile runtime uses the configured ports from the Webdev project. Do not har
 
 ## Expo Go preview
 
-Use the project Dashboard's **Connect Expo** action. The saved Expo environment is loaded by the project runtime, and the Dashboard provides the current QR code for Expo Go. Sign in to Expo Go with the same Expo account used by the preview connection.
+Expo Go preview lets you open the current development build on an Android or iOS phone without creating an APK. The phone and the Dashboard session must use the same Expo account.
+
+### Connect a phone
+
+1. Install **Expo Go** from Google Play or the App Store.
+2. Open the MM Extract project in the Manus Dashboard.
+3. Open the mobile preview panel and choose **Connect Expo**.
+4. Wait for the environment preparation to finish.
+5. Open Expo Go and scan the QR code shown by the Dashboard.
+6. Wait for Metro to bundle the app. The MM Extract home screen should then open on the phone.
+
+The QR code is tied to the current development session. Use a newly displayed QR code after the project runtime or Metro process has been restarted. Do not save an old QR code or hardcode the Expo host in the application source.
+
+### Environment and process requirements
+
+Before connecting Expo Go, the project runtime must load the saved environment. The Webdev runtime refreshes it through `GET env` and requires `runtime_sync=applied`. Private values such as `EXPO_TOKEN` are kept in the runtime environment. They must not be copied into `README.md`, source files, shell commands, screenshots, or commits.
+
+Both declared processes must be running:
+
+```text
+Metro / Expo: 8081
+API server:  3000
+```
+
+Metro serves the mobile bundle. The API server supports the initialized mobile project services. A running API server alone does not mean that Expo Go can connect; Metro must also report a listening state on port `8081`.
+
+### Restart after an environment change
+
+Use the Webdev runtime controls to restart only the `metro` entry after the saved Expo environment changes. Keep the `api` entry running. The restart uses the saved environment automatically and does not require placing a token in the command line.
+
+The usual sequence is:
+
+1. Refresh the saved environment from the project runtime.
+2. Confirm that the result reports `runtime_sync=applied`.
+3. Restart the declared `metro` process.
+4. Wait until port `8081` reports `listening`.
+5. Use the new QR code in Expo Go.
+
+### Troubleshooting
+
+If Expo Go shows a connection error, check that Metro is running and scan the latest Dashboard QR code. Restarting the phone app does not restart Metro.
+
+If the QR code opens an old screen, close the project in Expo Go and scan the new QR code after restarting Metro. Do not use a QR code from a previous session.
+
+If Expo Go reports an account or authorization problem, sign out and sign in with the Expo account connected to the Dashboard preview. The Dashboard connection and the phone must use the same account.
+
+If the app loads but API-backed actions fail, confirm that the API process is running on port `3000`. If only Metro needs a refresh, restart Metro instead of restarting both processes.
+
+If the phone cannot reach the preview, check the phone's internet connection and disable a VPN or network filter that blocks the Expo connection. Then reconnect from the Dashboard and scan the newly generated QR code.
+
+Web Preview and Expo Go are separate surfaces. A working browser preview confirms that the web bundle renders, while Expo Go confirms the current phone connection. Test the source extraction flow on the phone after the app opens.
 
 The project uses the following Expo preview configuration:
 
