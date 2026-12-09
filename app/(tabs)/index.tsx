@@ -470,21 +470,32 @@ export default function HomeScreen() {
     setDocs((prev) => prev.map((doc, i) => (i === index ? { ...doc, ...patch } : doc)));
 
   // Fetch each related page, convert to Markdown and translate to Myanmar.
-  const processAll = async (mainOnly = false) => {
+  const processAll = async (mainOnly = false, targetUrls?: string[]) => {
     if (isProcessing || docs.length === 0) return;
     setIsProcessing(true);
     setExported(false);
     setToast("");
-    const total = mainOnly ? 1 : docs.length;
+    const targetIndexes = mainOnly
+      ? [0]
+      : targetUrls
+        ? docs.map((doc, index) => (targetUrls.includes(doc.url) ? index : -1)).filter((index) => index >= 0)
+        : docs.map((_doc, index) => index);
+    if (targetIndexes.length === 0) {
+      setIsProcessing(false);
+      setToast("ဘာသာပြန်ရန် page အနည်းဆုံးတစ်ခု ရွေးချယ်ပါ");
+      return;
+    }
+    const total = targetIndexes.length;
     let okCount = 0;
     let failCount = 0;
-    for (let i = 0; i < total; i++) {
+    for (let step = 0; step < total; step++) {
+      const i = targetIndexes[step];
       const doc = docs[i];
       if (doc.status === "done") {
         okCount += 1;
         continue;
       }
-      setProgressText(`${i + 1}/${total} · ${doc.title.slice(0, 36)}`);
+      setProgressText(`${step + 1}/${total} · ${doc.title.slice(0, 36)}`);
       updateDoc(i, { status: "working", error: undefined });
       try {
         let markdown = doc.markdown;
@@ -822,6 +833,14 @@ export default function HomeScreen() {
           </View>
           {deckAnalysis.excluded.length > 20 ? <Text style={styles.excludedMeta}>ပထမ 20 ခုကိုသာ ပြထားပါသည်။ ကျန်သော {deckAnalysis.excluded.length - 20} ခုသည် Full Archive တွင် ဆက်လက်ရှိပါသည်။</Text> : null}
           <Pressable
+            disabled={isProcessing || selectedDeckDocs.length === 0}
+            onPress={() => processAll(false, deckSelectedUrls)}
+            style={({ pressed }) => [styles.deckTranslateButton, selectedDeckDocs.length === 0 && styles.disabledButton, pressed && styles.pressed]}
+          >
+            {isProcessing ? <ActivityIndicator size="small" color={palette.blue} /> : null}
+            <Text style={styles.deckTranslateText}>{isProcessing ? progressText || "ရွေးထားသော page များကို ဘာသာပြန်နေသည်" : "ရွေးထားသော pages ကိုသာ မြန်မာဘာသာပြန်မယ်"}</Text>
+          </Pressable>
+          <Pressable
             disabled={selectedDeckDocs.length === 0}
             onPress={exportDeckOutline}
             style={({ pressed }) => [styles.deckExportButton, selectedDeckDocs.length === 0 && styles.disabledButton, pressed && styles.pressed]}
@@ -1125,6 +1144,8 @@ const styles = StyleSheet.create({
   deckRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: "#EFF0F3" },
   deckExportButton: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: palette.blue, borderRadius: 14, paddingVertical: 13, marginTop: 18 },
   deckExportText: { color: palette.paper, fontSize: 12, fontWeight: "900" },
+  deckTranslateButton: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: "#E9F0FF", borderRadius: 14, paddingVertical: 12, marginTop: 18 },
+  deckTranslateText: { color: "#3557A2", fontSize: 12, fontWeight: "900" },
   excludedHeading: { color: palette.ink, fontSize: 14, fontWeight: "900", marginTop: 20 },
   excludedList: { marginTop: 8, gap: 8 },
   excludedRow: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#F7F7F9", borderRadius: 10, padding: 9 },
