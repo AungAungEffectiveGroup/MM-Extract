@@ -25,8 +25,6 @@ export type CrawlResult = {
 
 const CRAWL_CONCURRENCY = 8;
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
 export const decodeEntities = (value: string) =>
   value
     .replace(/&nbsp;/gi, " ")
@@ -223,113 +221,6 @@ export async function crawlSameOrigin(
   }
 
   return { pages, failures };
-}
-
-const GT_URL = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=my&dt=t";
-const PROTECTED_TERMS = [
-  "Property",
-  "Verify ownership",
-  "Click",
-  "Impression",
-  "CTR",
-  "Crawl",
-  "Fetch",
-  "Index",
-  "Googlebot",
-  "Canonical",
-  "robots.txt",
-  "Sitemap",
-  "Render",
-  "Manual action",
-  "URL Inspection",
-  "Core Web Vitals",
-];
-
-function protectTranslationTokens(text: string) {
-  const protectedValues: string[] = [];
-  let result = text;
-  const protect = (value: string) => {
-    const token = `MMTERM${protectedValues.length}X`;
-    protectedValues.push(value);
-    result = result.split(value).join(token);
-  };
-
-  for (const term of PROTECTED_TERMS) protect(term);
-  result = result.replace(/`[^`]+`/g, (value) => {
-    protect(value);
-    return `MMTERM${protectedValues.length - 1}X`;
-  });
-  result = result.replace(/https?:\/\/[^\s)]+/g, (value) => {
-    protect(value);
-    return `MMTERM${protectedValues.length - 1}X`;
-  });
-  return { text: result, protectedValues };
-}
-
-function restoreTranslationTokens(text: string, protectedValues: string[]) {
-  return text.replace(/MMTERM(\d+)X/g, (_match, index) => protectedValues[Number(index)] ?? _match);
-}
-
-async function translateChunk(chunk: string, attempt = 0): Promise<string> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 20000);
-  try {
-    const response = await fetch(GT_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: `q=${encodeURIComponent(chunk)}`,
-      signal: controller.signal,
-    });
-    if (!response.ok) throw new Error(`Translate HTTP ${response.status}`);
-    const data = (await response.json()) as unknown;
-    const segments = Array.isArray(data) && Array.isArray(data[0]) ? (data[0] as unknown[]) : [];
-    const text = segments
-      .map((segment) => (Array.isArray(segment) && typeof segment[0] === "string" ? segment[0] : ""))
-      .join("");
-    if (!text) throw new Error("Empty translation");
-    return text;
-  } catch (error) {
-    if (attempt < 2) {
-      await sleep(700 * (attempt + 1));
-      return translateChunk(chunk, attempt + 1);
-    }
-    throw error;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-export async function translateToMyanmar(
-  text: string,
-  onProgress?: (done: number, total: number) => void,
-): Promise<string> {
-  const protectedText = protectTranslationTokens(text);
-  const chunks: string[] = [];
-  let current = "";
-  const pushLine = (line: string) => {
-    if (current && current.length + line.length + 1 > 3000) {
-      chunks.push(current);
-      current = line;
-    } else {
-      current = current ? `${current}\n${line}` : line;
-    }
-  };
-  for (const line of protectedText.text.split("\n")) {
-    if (line.length > 2800) {
-      for (let i = 0; i < line.length; i += 2600) pushLine(line.slice(i, i + 2600));
-    } else {
-      pushLine(line);
-    }
-  }
-  if (current) chunks.push(current);
-
-  const results: string[] = [];
-  for (let i = 0; i < chunks.length; i++) {
-    results.push(chunks[i].trim() ? await translateChunk(chunks[i]) : chunks[i]);
-    onProgress?.(i + 1, chunks.length);
-    await sleep(200);
-  }
-  return restoreTranslationTokens(results.join("\n"), protectedText.protectedValues);
 }
 
 export function composeMarkdown(doc: PageDoc): string {

@@ -18,11 +18,11 @@ import {
   fetchHtml,
   fileNameFor,
   htmlToMarkdown,
-  translateToMyanmar,
   type PageDoc,
   type PageLink,
 } from "@/lib/mm-pipeline";
 import { shareFile, writeZip } from "@/lib/mm-files";
+import { trpc } from "@/lib/trpc";
 
 type ResultTab = "related" | "translation" | "slides";
 
@@ -75,6 +75,45 @@ const normalizeText = (value: string) =>
     .replace(/\s+/g, " ")
     .replace(/\s+([,.;:!?])/g, "$1")
     .trim();
+
+const TRANSLATION_CHUNK_LIMIT = 7_000;
+
+const splitMarkdownForTranslation = (markdown: string): string[] => {
+  const chunks: string[] = [];
+  let current: string[] = [];
+  let currentLength = 0;
+  let inFence = false;
+
+  const pushCurrent = () => {
+    const value = current.join("\n").trim();
+    if (value) chunks.push(value);
+    current = [];
+    currentLength = 0;
+  };
+
+  for (const line of markdown.split("\n")) {
+    const nextLength = currentLength + line.length + (current.length ? 1 : 0);
+    const isFence = /^\s*```/.test(line);
+    const isBoundary = line.trim() === "" || /^\s{0,3}#{1,6}\s/.test(line);
+    if (current.length && nextLength > TRANSLATION_CHUNK_LIMIT && !inFence && isBoundary) {
+      pushCurrent();
+    }
+    current.push(line);
+    currentLength += line.length + (current.length > 1 ? 1 : 0);
+    if (isFence) inFence = !inFence;
+  }
+  pushCurrent();
+
+  // A single unusually long paragraph still must stay below the server input limit.
+  return chunks.flatMap((chunk) => {
+    if (chunk.length <= 16_000) return [chunk];
+    const parts: string[] = [];
+    for (let offset = 0; offset < chunk.length; offset += TRANSLATION_CHUNK_LIMIT) {
+      parts.push(chunk.slice(offset, offset + TRANSLATION_CHUNK_LIMIT));
+    }
+    return parts;
+  });
+};
 
 const deckCategoryFor = (url: string) => {
   try {
@@ -333,6 +372,7 @@ export default function HomeScreen() {
   const [visibleDocCount, setVisibleDocCount] = useState(50);
   const [reviewMode, setReviewMode] = useState<"archive" | "deck">("archive");
   const [deckSelectedUrls, setDeckSelectedUrls] = useState<string[]>([]);
+  const styleTranslateMutation = trpc.translation.translate.useMutation();
 
   const isValidUrl = useMemo(() => {
     try {
@@ -507,7 +547,12 @@ export default function HomeScreen() {
           if (parsed.title) title = parsed.title;
         }
         if (markdown.length < 20) throw new Error("ဖတ်လို့ရတဲ့ စာသား မတွေ့ပါ");
-        const translated = await translateToMyanmar(markdown);
+        const chunks = splitMarkdownForTranslation(markdown);
+        const translatedParts: string[] = [];
+        for (const chunk of chunks) {
+          translatedParts.push((await styleTranslateMutation.mutateAsync({ text: chunk })).text);
+        }
+        const translated = translatedParts.join("\n\n");
         updateDoc(i, { title, markdown, translated, status: "done" });
         okCount += 1;
       } catch (processError) {
