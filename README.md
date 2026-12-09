@@ -10,6 +10,60 @@ App သည် workflow သုံးဆင့်ဖြင့် အလုပ်�
 2. **Review** — Extract လုပ်ထားသော title, content နှင့် headings များကို ပြန်စစ်ပါ။ Related pages, full Myanmar translation နှင့် PowerPoint-ready tabs များကို ကြည့်နိုင်ပါသည်။
 3. **Export** — Crawled page များအားလုံး၏ Markdown ဖိုင်များ၊ manifest နှင့် crawl failure records များပါဝင်သော ZIP archive ကို share/export လုပ်နိုင်ပါသည်။
 
+```mermaid
+%%{init: {
+  "theme": "base",
+  "themeVariables": {
+    "background": "#0d0d0d",
+    "primaryColor": "#1a1a1a",
+    "primaryTextColor": "#f5d77a",
+    "primaryBorderColor": "#d4af37",
+    "lineColor": "#d4af37",
+    "secondaryColor": "#141414",
+    "tertiaryColor": "#0d0d0d",
+    "fontFamily": "Inter, Segoe UI, sans-serif",
+    "fontSize": "14px",
+    "clusterBkg": "#111111",
+    "clusterBorder": "#d4af37",
+    "edgeLabelBackground": "#0d0d0d",
+    "nodeBorder": "#d4af37",
+    "nodeTextColor": "#f5d77a",
+    "titleColor": "#ffd700",
+    "mainBkg": "#1a1a1a"
+  },
+  "flowchart": {
+    "curve": "basis",
+    "padding": 18,
+    "nodeSpacing": 45,
+    "rankSpacing": 55,
+    "htmlLabels": true
+  }
+}}%%
+flowchart TD
+    A["🌐 Source URL<br/><small>http:// or https://</small>"]:::gold
+    B["🔍 Extract & Validate<br/><small>HTTP status · Content-Type</small>"]:::dark
+    C{"Response<br/>type?"}:::gold
+    D["📄 HTML Page<br/><small>Parse title, headings, text</small>"]:::dark
+    E["🧩 JSON Response<br/><small>Structured content</small>"]:::dark
+    F["⚠️ HTML-in-JSON Error<br/><small>Burmese message + retry</small>"]:::warn
+    G["📝 Review Screen<br/><small>Related pages · Full translation</small>"]:::dark
+    H["🔄 Full Crawl<br/><small>Same-origin queue · visited set</small>"]:::dark
+    I["🇲🇲 Formal Myanmar Translation<br/><small>Preserve structure & terms</small>"]:::dark
+    J["📦 Export ZIP<br/><small>manifest + numbered .md files</small>"]:::gold
+    K["✅ MM-Extract-all.zip"]:::success
+
+    A --> B --> C
+    C -->|HTML| D --> G
+    C -->|JSON| E --> G
+    C -->|Server error| F --> G
+    G --> H --> I --> J --> K
+
+    classDef gold fill:#1a1a1a,stroke:#d4af37,stroke-width:2px,color:#ffd700
+    classDef dark fill:#141414,stroke:#8a6d1f,stroke-width:1.5px,color:#f5d77a
+    classDef warn fill:#2a1a0a,stroke:#e0a020,stroke-width:2px,color:#ffcf6b
+    classDef success fill:#142a14,stroke:#d4af37,stroke-width:2.5px,color:#b9f6ca
+```
+
 ## Full crawl, translation, and ZIP export
 
 Source page မှ discoverable ဖြစ်သော same-origin HTML links များကို visited set နှင့် queue အသုံးပြု၍ queue ပြီးဆုံးသည်အထိ crawl လုပ်ပါသည်။ Fragment, duplicate trailing slash, asset, tracking, login/action URL များကို normalize သို့မဟုတ် skip လုပ်ပြီး failed, blocked နှင့် inaccessible pages များကို review အတွက် မှတ်တမ်းတင်ပါသည်။
