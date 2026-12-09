@@ -301,6 +301,8 @@ export default function HomeScreen() {
   const [docs, setDocs] = useState<PageDoc[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
   const [progressText, setProgressText] = useState("");
+  const [reviewQuery, setReviewQuery] = useState("");
+  const [visibleDocCount, setVisibleDocCount] = useState(50);
 
   const isValidUrl = useMemo(() => {
     try {
@@ -311,11 +313,19 @@ export default function HomeScreen() {
     }
   }, [url]);
 
+  const filteredDocs = useMemo(() => {
+    const query = reviewQuery.trim().toLowerCase();
+    if (!query) return docs;
+    return docs.filter((doc) => `${doc.title} ${doc.url} ${doc.status}`.toLowerCase().includes(query));
+  }, [docs, reviewQuery]);
+
   const runExtraction = async (useSample = false) => {
     setUrlTouched(true);
     setExported(false);
     setToast("");
     if (useSample) {
+      setReviewQuery("");
+      setVisibleDocCount(50);
       setContent(SAMPLE_CONTENT);
       setDocs([
         { url: "sample", title: SAMPLE_CONTENT.title, markdown: SAMPLE_CONTENT.text, translated: "", status: "pending" },
@@ -337,6 +347,8 @@ export default function HomeScreen() {
     setIsExtracting(true);
     setContent(null);
     setError(null);
+    setReviewQuery("");
+    setVisibleDocCount(50);
     try {
       const result = await extractFromUrl(url.trim());
       const makeDoc = (page: { url: string; title: string; markdown: string }): PageDoc => ({
@@ -538,6 +550,22 @@ export default function HomeScreen() {
         <Text style={styles.tabBodyMeta}>
           {docs.length > 1 ? `Same-domain page ${docs.length - 1} ခုနှင့် main page ကို တွေ့ပါပြီ` : "ဆက်စပ် page မတွေ့ပါ"}
         </Text>
+        <View style={styles.reviewStatsRow}>
+          <Text style={styles.reviewStatsText}>{docs.length} pages · ပြထား {Math.min(visibleDocCount, filteredDocs.length)} ခု</Text>
+          <Text style={styles.reviewStatsText}>ပြီးစီး {docs.filter((doc) => doc.status === "done").length}</Text>
+        </View>
+        <TextInput
+          value={reviewQuery}
+          onChangeText={(value) => {
+            setReviewQuery(value);
+            setVisibleDocCount(50);
+          }}
+          placeholder="Title, URL သို့မဟုတ် status ဖြင့် ရှာပါ"
+          placeholderTextColor="#9A9EAC"
+          autoCapitalize="none"
+          autoCorrect={false}
+          style={styles.reviewSearchInput}
+        />
         <Pressable
           disabled={isProcessing || isExtracting}
           onPress={() => processAll(false)}
@@ -547,7 +575,9 @@ export default function HomeScreen() {
           <Text style={styles.extractButtonText}>{isProcessing ? progressText || "လုပ်ဆောင်နေသည်" : "အပြည့်အစုံ ဘာသာပြန်မယ်"}</Text>
         </Pressable>
         <View style={styles.relatedList}>
-          {docs.map((doc, index) => (
+          {filteredDocs.slice(0, visibleDocCount).map((doc) => {
+            const index = docs.indexOf(doc);
+            return (
             <View key={`${doc.url}-${index}`} style={styles.relatedRow}>
               <View
                 style={[
@@ -558,7 +588,10 @@ export default function HomeScreen() {
                 ]}
               />
               <View style={{ flex: 1 }}>
+                <Text style={styles.relatedIndex}>{String(index + 1).padStart(3, "0")}</Text>
                 <Text style={styles.relatedText} numberOfLines={2}>{index === 0 ? `Main · ${doc.title}` : doc.title}</Text>
+                <Text style={styles.relatedUrl} numberOfLines={1}>{doc.url}</Text>
+                <Text style={styles.relatedStatus}>{doc.status === "done" ? "ဘာသာပြန်ပြီး" : doc.status === "working" ? "လုပ်ဆောင်နေသည်" : doc.status === "error" ? "မအောင်မြင်" : "စောင့်ဆိုင်းနေသည်"}</Text>
                 {doc.status === "error" ? <Text style={styles.tabBodyMeta}>{doc.error}</Text> : null}
               </View>
               {doc.status === "done" ? (
@@ -576,8 +609,18 @@ export default function HomeScreen() {
                 />
               )}
             </View>
-          ))}
+            );
+          })}
         </View>
+        {filteredDocs.length > visibleDocCount ? (
+          <Pressable
+            onPress={() => setVisibleDocCount((count) => count + 50)}
+            style={({ pressed }) => [styles.showMoreButton, pressed && styles.pressed]}
+          >
+            <Text style={styles.showMoreText}>နောက်ထပ် 50 pages ပြမယ် ({visibleDocCount}/{filteredDocs.length})</Text>
+          </Pressable>
+        ) : null}
+        {filteredDocs.length === 0 ? <Text style={styles.emptyReviewText}>ရှာဖွေမှုနှင့် ကိုက်ညီသော page မတွေ့ပါ။</Text> : null}
       </View>
     );
   };
@@ -846,10 +889,19 @@ const styles = StyleSheet.create({
   tabBodyTitle: { color: palette.ink, fontSize: 18, fontWeight: "900" },
   tabBodyMeta: { color: palette.mutedDark, fontSize: 12, marginTop: 5 },
   tabBodyText: { color: "#4B4E5B", fontSize: 14, lineHeight: 22, marginTop: 17 },
+  reviewStatsRow: { flexDirection: "row", justifyContent: "space-between", gap: 10, marginTop: 14 },
+  reviewStatsText: { color: "#6D7182", fontSize: 11, fontWeight: "800" },
+  reviewSearchInput: { color: palette.ink, backgroundColor: "#F5F6FA", borderWidth: 1, borderColor: "#E2E3E8", borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, marginTop: 12, fontSize: 13 },
   relatedList: { marginTop: 15, gap: 11 },
   relatedRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: "#EFF0F3" },
   relatedDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: palette.blue },
+  relatedIndex: { color: palette.blue, fontSize: 10, fontWeight: "900", letterSpacing: 1 },
   relatedText: { color: "#494C59", fontSize: 14, fontWeight: "700", flex: 1 },
+  relatedUrl: { color: "#8A8E9C", fontSize: 10, marginTop: 3 },
+  relatedStatus: { color: "#6D7182", fontSize: 10, fontWeight: "800", marginTop: 3 },
+  showMoreButton: { alignItems: "center", backgroundColor: palette.blueSoft, borderRadius: 13, paddingHorizontal: 13, paddingVertical: 12, marginTop: 15 },
+  showMoreText: { color: "#3557A2", fontSize: 12, fontWeight: "900" },
+  emptyReviewText: { color: palette.mutedDark, fontSize: 13, textAlign: "center", paddingVertical: 18 },
   translationHeader: { flexDirection: "row", alignItems: "center", gap: 11 },
   translationIcon: { width: 42, height: 42, borderRadius: 13, backgroundColor: palette.yellowSoft, alignItems: "center", justifyContent: "center" },
   translationIconText: { color: "#8D6C1F", fontSize: 22, fontWeight: "900" },
