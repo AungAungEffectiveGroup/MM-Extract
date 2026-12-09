@@ -1,177 +1,199 @@
 # MM Extract
 
-MM Extract သည် documentation link များကို စစ်ဆေးပြီး review လုပ်ရန်၊ same-domain related pages များကို အဆင့်ဆင့် crawl လုပ်ရန်နှင့် presentation-ready content အဖြစ် ပြင်ဆင်ရန် တည်ဆောက်ထားသော Expo mobile app ဖြစ်သည်။ Crawled page တစ်ခုချင်းစီကို မူရင်းအစီအစဉ်အတိုင်း formal Myanmar written style ဖြင့် အပြည့်အစုံ ဘာသာပြန်ပြီး Markdown ဖိုင်များနှင့် manifest ပါဝင်သော ZIP archive အဖြစ် export ပြုလုပ်နိုင်သည်။ App ၏ အဓိကပြဿနာဖြေရှင်းချက်မှာ server က JSON အစား HTML error page သို့မဟုတ် login page ပြန်ပေးသည့်အခါ ဖြစ်တတ်သော `JSON Parse error: Unexpected character: <` အမှားကို တိတိကျကျရှင်းပြပေးခြင်း ဖြစ်သည်။
+MM Extract is an Expo mobile app for turning public documentation websites into formal Myanmar-language learning material. It extracts a starting page, crawls discoverable same-origin HTML pages within the permitted path scope, preserves each page as Markdown, translates full content, and exports a ZIP archive.
 
-## Main flow
+The app keeps two workflows separate:
 
-App သည် workflow သုံးဆင့်ဖြင့် အလုပ်လုပ်သည်။
+- **Full Archive** preserves the complete crawl, including pages that are not suitable for a presentation.
+- **Deck Builder** helps select a smaller set of useful pages for a PowerPoint-ready outline without deleting anything from the archive.
 
-1. **Source** — Documentation URL ထည့်ပြီး extract လုပ်ပါ။ URL သည် `http://` သို့မဟုတ် `https://` ဖြင့် စရပါမည်။
-2. **Review** — Extract လုပ်ထားသော title, content နှင့် headings များကို ပြန်စစ်ပါ။ Related pages, full Myanmar translation နှင့် PowerPoint-ready tabs များကို ကြည့်နိုင်ပါသည်။
-3. **Export** — Crawled page များအားလုံး၏ Markdown ဖိုင်များ၊ manifest နှင့် crawl failure records များပါဝင်သော ZIP archive ကို share/export လုပ်နိုင်ပါသည်။
+## Features
 
-## Full crawl, translation, and ZIP export
+### Documentation extraction
 
-Source page မှ discoverable ဖြစ်သော same-origin HTML links များကို visited set နှင့် queue အသုံးပြု၍ queue ပြီးဆုံးသည်အထိ crawl လုပ်ပါသည်။ Fragment, duplicate trailing slash, asset, tracking, login/action URL များကို normalize သို့မဟုတ် skip လုပ်ပြီး failed, blocked နှင့် inaccessible pages များကို review အတွက် မှတ်တမ်းတင်ပါသည်။
+- Accepts public `http://` and `https://` documentation URLs.
+- Detects HTML, JSON, and plain-text responses before parsing.
+- Explains common HTML-as-JSON failures such as `JSON Parse error: Unexpected character: <`.
+- Shows crawl progress, discovered page count, queue size, and failed-page count.
+- Reuses the initial HTML response instead of fetching the starting page twice.
+- Crawls same-origin pages within the starting path scope and skips assets, login routes, action URLs, and downloadable binaries.
+- Records inaccessible or failed pages instead of silently dropping them.
 
-ဘာသာပြန်မှုသည် summary မဟုတ်ဘဲ source content အပြည့်အစုံကို heading, list, link, code block, warning နှင့် မူရင်းအစီအစဉ်များ မပျက်စေဘဲ ပြန်လည်ဖော်ပြပါသည်။ Product names, UI labels, technical terms, commands, URLs, file names နှင့် error messages များကို မူရင်းအတိုင်း ထိန်းသိမ်းထားပြီး ၎င်းတို့၏ အဓိပ္ပာယ်ကို formal Myanmar explanatory prose ဖြင့် ရှင်းပြပါသည်။
+### Full Myanmar translation
 
-Export လုပ်သည့်အခါ manifest Markdown နှင့် page တစ်ခုချင်းစီအတွက် numbered Markdown ဖိုင်များကို `MM-Extract-all.zip` တစ်ခုထဲသို့ ထည့်ပေးပါသည်။ ZIP မဖန်တီးနိုင်ပါက single-file fallback မပြုလုပ်ဘဲ အမှားအခြေအနေကို ပြသပြီး retry လုပ်နိုင်စေပါသည်။
+Translation preserves the complete source structure rather than producing a short summary. Headings, subheadings, lists, examples, warnings, qualifiers, formulas, links, code blocks, technical terms, UI labels, commands, URLs, filenames, and error messages remain available in the original order.
 
-## Error handling
+Technical terms are protected during translation when they should remain exact, including product names, programming terms, commands, URLs, and Markdown code spans.
 
-Extractor သည် response ကို JSON အဖြစ် ချက်ချင်း parse မလုပ်ပါ။ အရင်ဆုံး HTTP status, `Content-Type` နှင့် response body ကို စစ်ဆေးပါသည်။
+### Full Archive export
 
-HTML response ဖြစ်ပါက page title, headings နှင့် readable text ကို ခွဲထုတ်ပါသည်။ JSON response ဖြစ်ပါက structured content အဖြစ် ပြသပါသည်။ HTML page ကို JSON အဖြစ် ပြန်ပေးထားသည့် server error တွေ့ပါက Burmese error message၊ technical detail နှင့် retry action ကို ပြသပါသည်။ Request သည် 12 seconds အတွင်း မပြီးပါက timeout message ပြပါသည်။ Network သို့မဟုတ် access ပြဿနာရှိသည့်အခါ sample content ဖြင့် Review screen ကို စမ်းကြည့်နိုင်ပါသည်။
+The Full Archive export creates `MM-Extract-all.zip` with:
 
-## Project stack
+- `000-manifest.md` containing crawl details and generated file names.
+- One stable numbered Markdown file per crawled page.
+- Translated content followed by the original English Markdown when translation is available.
+- Failed-page records in the manifest.
 
-- Expo SDK 58
-- Expo Router
-- React Native
-- TypeScript
-- NativeWind-compatible Expo starter
-- Express/tRPC server starter
-- Drizzle database starter
+The app does not silently fall back to sharing a single Markdown file when ZIP creation fails.
 
-App သည် portrait mobile screen အတွက် အဓိကရေးဆွဲထားပြီး managed Mobile runtime တွင် Metro port `8081` နှင့် API port `3000` ကို အသုံးပြုပါသည်။
+### Deck Builder
+
+Deck Builder is a selection layer over the Full Archive. It does not remove or modify crawled Markdown files.
+
+It provides:
+
+- Recommended pages based on page length and content structure.
+- Automatic exclusion hints for index pages, short pages, error pages, and duplicate content fingerprints.
+- Category grouping based on the URL hierarchy, such as `tutorial`, `how-to`, `explanation`, `reference`, and `topics`.
+- Search by page title or URL.
+- Checkbox selection for individual pages.
+- An Excluded pages section so automatic filtering can be reviewed.
+- Translation of selected pages only, avoiding unnecessary translation work for the rest of the archive.
+- `MM-Extract-deck-outline.zip`, containing `000-deck-outline.md` and the selected Markdown pages.
+
+The duplicate detector is a deterministic heuristic based on page title and an initial content fingerprint. Review the Excluded pages section before exporting an important deck.
+
+## Typical workflow
+
+1. Enter a public documentation URL in the Source screen.
+2. Start extraction and wait for the crawl to finish. Pages appear progressively in Review while crawling continues.
+3. Use **Full Archive** to inspect all discovered pages, search titles or URLs, translate the complete archive, and export every page.
+4. Use **Deck Builder** to inspect recommended and excluded pages.
+5. Select the pages needed for the presentation.
+6. Translate only the selected pages.
+7. Export the selected pages as a Deck Outline ZIP.
+
+## Project details
+
+| Property | Value |
+| --- | --- |
+| App name | MM Extract |
+| Expo slug | `mmextract` |
+| Version | `1.0.1` |
+| Android package | `space.manus.mmextract.t110346254726430` |
+| Expo SDK | 58 |
+| Framework | Expo Router + React Native |
+| Language | TypeScript |
+| Metro port | `8081` |
+| API port | `3000` |
 
 ## Project structure
 
 ```text
 app/
   (tabs)/
-    index.tsx       # MM Extract source, review, export screen
-    _layout.tsx     # Single-screen tab shell
-  _layout.tsx       # Providers, safe area, and runtime setup
-assets/images/       # MM launcher, splash, Android, and favicon assets
-app.config.ts        # Expo app identity and version configuration
-plan.md              # Product and design plan
-TODO.md              # Delivered outcome record
+    index.tsx       # Source, Review, Full Archive, Deck Builder, and Export UI
+    _layout.tsx     # Tab shell
+  _layout.tsx       # Root layout and providers
+lib/
+  mm-pipeline.ts    # HTML extraction, crawling, Markdown conversion, translation
+  mm-files.ts       # ZIP creation and system share-sheet integration
+server/              # Initialized server and API starter
+assets/images/       # App icon, splash, Android, and web assets
+app.config.ts        # Expo identity, version, package, and plugins
+eas.json             # EAS APK profiles
+.github/workflows/   # GitHub Actions Android APK workflow
 ```
 
-## Run the project locally
+## Local development
 
-Install dependencies with:
+Install dependencies:
 
 ```bash
 pnpm install
 ```
 
-Run the TypeScript check and lint check with:
+Run the checks:
 
 ```bash
 pnpm check
 pnpm lint
 ```
 
-Start the managed development processes with:
+Start the API server and Expo Metro web/mobile process:
 
 ```bash
 pnpm dev:server
 pnpm dev:metro
 ```
 
-The mobile runtime uses the configured ports from the Webdev project. Do not hardcode a preview host or copy private environment values into source files.
+Or start both processes together:
+
+```bash
+pnpm dev
+```
+
+The managed project expects the API on port `3000` and Metro/Expo on port `8081`. Do not hardcode private environment values or tokens in source files, shell commands, screenshots, or commits.
 
 ## Expo Go preview
 
-Expo Go preview lets you open the current development build on an Android or iOS phone without creating an APK. The phone and the Dashboard session must use the same Expo account.
+Expo Go preview runs the current development bundle on a physical Android or iOS device without creating an APK.
 
-### Connect a phone
-
-1. Install **Expo Go** from Google Play or the App Store.
+1. Install Expo Go from Google Play or the App Store.
 2. Open the MM Extract project in the Manus Dashboard.
-3. Open the mobile preview panel and choose **Connect Expo**.
-4. Wait for the environment preparation to finish.
-5. Open Expo Go and scan the QR code shown by the Dashboard.
-6. Wait for Metro to bundle the app. The MM Extract home screen should then open on the phone.
+3. Open the mobile preview panel and choose the Expo connection option.
+4. Wait until the runtime environment is prepared.
+5. Scan the current QR code with Expo Go.
+6. Wait for Metro to bundle the app.
 
-The QR code is tied to the current development session. Use a newly displayed QR code after the project runtime or Metro process has been restarted. Do not save an old QR code or hardcode the Expo host in the application source.
+Use the newest QR code after restarting Metro or changing the project runtime. The phone and the preview session must use the connected Expo account.
 
-### Environment and process requirements
+The project runtime must load saved private environment values before Expo Go starts. A token such as `EXPO_TOKEN` must remain in the private runtime environment and must never be copied into this README, source code, logs, screenshots, or commits.
 
-Before connecting Expo Go, the project runtime must load the saved environment. The Webdev runtime refreshes it through `GET env` and requires `runtime_sync=applied`. Private values such as `EXPO_TOKEN` are kept in the runtime environment. They must not be copied into `README.md`, source files, shell commands, screenshots, or commits.
-
-Both declared processes must be running:
+If Expo Go cannot connect, confirm that both declared processes are running:
 
 ```text
 Metro / Expo: 8081
 API server:  3000
 ```
 
-Metro serves the mobile bundle. The API server supports the initialized mobile project services. A running API server alone does not mean that Expo Go can connect; Metro must also report a listening state on port `8081`.
+Restart only the declared `metro` process when Metro needs a refresh. Keep the API process running unless the API itself is unavailable.
 
-### Restart after an environment change
+## Android APK builds
 
-Use the Webdev runtime controls to restart only the `metro` entry after the saved Expo environment changes. Keep the `api` entry running. The restart uses the saved environment automatically and does not require placing a token in the command line.
-
-The usual sequence is:
-
-1. Refresh the saved environment from the project runtime.
-2. Confirm that the result reports `runtime_sync=applied`.
-3. Restart the declared `metro` process.
-4. Wait until port `8081` reports `listening`.
-5. Use the new QR code in Expo Go.
-
-### Troubleshooting
-
-If Expo Go shows a connection error, check that Metro is running and scan the latest Dashboard QR code. Restarting the phone app does not restart Metro.
-
-If the QR code opens an old screen, close the project in Expo Go and scan the new QR code after restarting Metro. Do not use a QR code from a previous session.
-
-If Expo Go reports an account or authorization problem, sign out and sign in with the Expo account connected to the Dashboard preview. The Dashboard connection and the phone must use the same account.
-
-If the app loads but API-backed actions fail, confirm that the API process is running on port `3000`. If only Metro needs a refresh, restart Metro instead of restarting both processes.
-
-If the phone cannot reach the preview, check the phone's internet connection and disable a VPN or network filter that blocks the Expo connection. Then reconnect from the Dashboard and scan the newly generated QR code.
-
-Web Preview and Expo Go are separate surfaces. A working browser preview confirms that the web bundle renders, while Expo Go confirms the current phone connection. Test the source extraction flow on the phone after the app opens.
-
-The project uses the following Expo preview configuration:
-
-```text
-Metro: 8081
-API:   3000
-App:   MM Extract
-```
-
-If the preview does not open, confirm that Metro is running and that the Expo Go app is using the current QR code. Restart only the Metro entry from the Webdev runtime controls when the saved environment has changed.
-
-## Android APK build
-
-The current app version is `1.0.1`. The Android package is configured in `app.config.ts`.
-
-To create a personal-use APK:
+### Manus Dashboard build
 
 1. Open the MM Extract project in the Manus Dashboard.
-2. Open **Version history**.
-3. Select the latest checkpoint.
+2. Open Version history.
+3. Select the desired checkpoint.
 4. Choose **Build → Android APK (Personal Use)**.
-5. Wait for the build to finish and choose **Download APK**.
+5. Download the completed APK from the build result.
 
-Android APK release builds are started from the Dashboard build action. The generated APK is downloaded from the completed build result.
+### EAS preview APK
+
+The `preview` profile in `eas.json` creates an installable Android APK:
+
+```bash
+pnpm dlx eas-cli@latest build --platform android --profile preview
+```
+
+The build requires an authenticated Expo environment. Keep the Expo token outside the repository.
 
 ### GitHub Actions APK build
 
-The repository also includes `.github/workflows/build-android.yml`. Add an Expo access token as the repository secret `EXPO_TOKEN`, then open **Actions → Build Android APK → Run workflow**. The workflow installs the locked dependencies and runs the existing `preview` EAS profile with `--platform android --non-interactive --wait`. It also runs automatically when a version tag such as `v1.0.1` is pushed. The completed build link is available in the workflow log and EAS build result.
+The repository includes `.github/workflows/build-android.yml`. The workflow:
 
-## Updating the app version
+- Runs on manual dispatch or when a `v*` tag is pushed.
+- Installs dependencies with the project pnpm lockfile.
+- Runs the EAS `preview` profile for Android.
+- Waits for the build to finish.
 
-Update the `version` field in `app.config.ts` before a new Android build:
+Configure the repository secret `EXPO_TOKEN`, then use **Actions → Build Android APK → Run workflow**. Never place the token directly in the workflow file.
+
+## Versioning
+
+Update the Expo version in `app.config.ts` before creating a new release build:
 
 ```ts
 version: "1.0.1",
 ```
 
-After changing the version, run `pnpm check`, commit the change, push it to `main`, and select that new checkpoint in the Dashboard before starting the APK build.
+Run the checks, commit the version change, push it to `main`, and build from the resulting checkpoint or commit.
 
-## Troubleshooting the link extractor
+## Security and privacy
 
-Use a public documentation URL that does not require an interactive login. If the app reports that HTML was returned instead of JSON, the endpoint is likely returning a login page, error page, redirect page, or documentation HTML. Check the URL in a browser, then retry with the public documentation page URL.
+MM Extract is intended for public documentation URLs. Do not enter private pages that require interactive login unless the runtime has an authorized access path. Do not commit passwords, OAuth codes, Expo tokens, GitHub tokens, API keys, or other credentials.
 
-If the request times out, verify the URL and the server availability. If a request is blocked by the browser or network, use the sample content action to confirm the Review and Export flow while the source link is being fixed.
+## License
 
-## Current checkpoint
-
-The latest committed app version is `1.0.1`. The latest checkpoint is `9316526db1a26004a3925152b83739f6d2b368a3`.
+Add the repository's chosen license before publishing the project for public reuse.
