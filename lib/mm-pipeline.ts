@@ -23,7 +23,7 @@ export type CrawlResult = {
   failures: Array<{ url: string; error: string }>;
 };
 
-const CRAWL_CONCURRENCY = 4;
+const CRAWL_CONCURRENCY = 8;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -74,7 +74,7 @@ const SKIP_PATHS =
 const SKIP_EXTENSIONS =
   /\.(png|jpe?g|gif|svg|webp|avif|pdf|zip|css|js|ico|xml|json|txt|csv|mp[34]|woff2?|ttf|docx?|xlsx?|pptx?)$/i;
 
-export function extractLinks(html: string, baseUrl: string): PageLink[] {
+export function extractLinks(html: string, baseUrl: string, pathPrefix = "/"): PageLink[] {
   let base: URL;
   try {
     base = new URL(baseUrl);
@@ -96,6 +96,8 @@ export function extractLinks(html: string, baseUrl: string): PageLink[] {
     }
     if (target.protocol !== "http:" && target.protocol !== "https:") continue;
     if (target.origin !== base.origin) continue;
+    const scopeRoot = pathPrefix === "/" ? "/" : pathPrefix.replace(/\/$/, "");
+    if (pathPrefix !== "/" && target.pathname !== scopeRoot && !target.pathname.startsWith(pathPrefix)) continue;
     if (SKIP_PATHS.test(target.pathname) || SKIP_EXTENSIONS.test(target.pathname)) continue;
     target.hash = "";
     const key = normalizeUrl(target.href);
@@ -152,9 +154,13 @@ export async function crawlSameOrigin(
   startUrl: string,
   onProgress?: (progress: CrawlProgress) => void,
   initialHtml?: string,
+  onPage?: (page: CrawlResult["pages"][number], progress: CrawlProgress) => void,
 ): Promise<CrawlResult> {
   const start = normalizeUrl(startUrl);
-  const origin = new URL(start).origin;
+  const startObject = new URL(start);
+  const origin = startObject.origin;
+  const firstPathSegment = startObject.pathname.split("/").filter(Boolean)[0];
+  const pathPrefix = firstPathSegment ? `/${firstPathSegment}/` : "/";
   const queue = [start];
   const queued = new Set(queue);
   const visited = new Set<string>();
@@ -173,7 +179,7 @@ export async function crawlSameOrigin(
           const html = currentUrl === start && initialHtml ? initialHtml : await fetchHtml(currentUrl);
           const parsed = htmlToMarkdown(html);
           if (parsed.markdown.length < 20) throw new Error("ဖတ်လို့ရတဲ့ စာသား မတွေ့ပါ");
-          const links = extractLinks(html, currentUrl).filter((link) => new URL(link.url).origin === origin);
+          const links = extractLinks(html, currentUrl, pathPrefix).filter((link) => new URL(link.url).origin === origin);
           return {
             page: {
               url: currentUrl,
@@ -197,6 +203,11 @@ export async function crawlSameOrigin(
       processed += 1;
       if (result.page) {
         pages.push(result.page);
+        onPage?.(result.page, {
+          visited: processed,
+          queued: queue.length,
+          currentUrl: result.page.url,
+        });
         for (const link of result.page.links) {
           const normalized = normalizeUrl(link.url);
           if (!visited.has(normalized) && !queued.has(normalized)) {

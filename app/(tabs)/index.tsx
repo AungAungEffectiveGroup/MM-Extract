@@ -339,18 +339,27 @@ export default function HomeScreen() {
     setError(null);
     try {
       const result = await extractFromUrl(url.trim());
-      const crawl = result.sourceType === "HTML"
-          ? await crawlSameOrigin(url.trim(), ({ visited, queued, currentUrl }) => {
-            setProgressText(`Crawl ${visited} ခု · queue ${queued} · ${currentUrl.replace(/^https?:\/\//, "")}`);
-          }, result.initialHtml)
-        : null;
-      const crawledDocs = crawl?.pages.map((page) => ({
+      const makeDoc = (page: { url: string; title: string; markdown: string }): PageDoc => ({
         url: page.url,
         title: page.title,
         markdown: page.markdown,
         translated: "",
-        status: "pending" as const,
-      })) ?? [{
+        status: "pending",
+      });
+      const crawl = result.sourceType === "HTML"
+          ? await crawlSameOrigin(url.trim(), ({ visited, queued, currentUrl }) => {
+            setProgressText(`Crawl ${visited} ခု · queue ${queued} · ${currentUrl.replace(/^https?:\/\//, "")}`);
+          }, result.initialHtml, (page, { visited, queued }) => {
+            const nextDoc = makeDoc(page);
+            setContent((previous) => previous ?? result);
+            setDocs((previous) => {
+              if (previous.some((doc) => doc.url === nextDoc.url)) return previous;
+              return [...previous, nextDoc];
+            });
+            setProgressText(`Crawl ${visited} ခု · queue ${queued} · ${page.url.replace(/^https?:\/\//, "")}`);
+          })
+        : null;
+      const crawledDocs = crawl?.pages.map(makeDoc) ?? [{
         url: result.sourceUrl ?? url.trim(),
         title: result.title,
         markdown: result.markdown || result.text,
@@ -489,7 +498,7 @@ export default function HomeScreen() {
           </Text>
           {docs[0]?.status !== "done" ? (
             <Pressable
-              disabled={isProcessing}
+              disabled={isProcessing || isExtracting}
               onPress={() => processAll(true)}
               style={({ pressed }) => [styles.extractButton, { marginTop: 14, alignSelf: "flex-start" }, pressed && styles.pressed, isProcessing && styles.disabledButton]}
             >
@@ -530,7 +539,7 @@ export default function HomeScreen() {
           {docs.length > 1 ? `Same-domain page ${docs.length - 1} ခုနှင့် main page ကို တွေ့ပါပြီ` : "ဆက်စပ် page မတွေ့ပါ"}
         </Text>
         <Pressable
-          disabled={isProcessing}
+          disabled={isProcessing || isExtracting}
           onPress={() => processAll(false)}
           style={({ pressed }) => [styles.extractButton, { marginTop: 14, alignSelf: "flex-start" }, pressed && styles.pressed, isProcessing && styles.disabledButton]}
         >
@@ -648,7 +657,7 @@ export default function HomeScreen() {
               style={({ pressed }) => [styles.extractButton, pressed && styles.pressed, isExtracting && styles.disabledButton]}
             >
               {isExtracting ? <ActivityIndicator size="small" color={palette.paper} /> : null}
-              <Text style={styles.extractButtonText}>{isExtracting ? "စစ်နေသည်" : "Extract စမယ်"}</Text>
+              <Text style={styles.extractButtonText}>{isExtracting ? progressText || "စစ်နေသည်" : "Extract စမယ်"}</Text>
               {!isExtracting ? <Ionicons name="arrow-up-right-box" size={20} color={palette.paper} /> : null}
             </Pressable>
           </View>
