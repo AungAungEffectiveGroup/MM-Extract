@@ -152,6 +152,10 @@ To create a personal-use APK:
 
 Android APK release builds are started from the Dashboard build action. The generated APK is downloaded from the completed build result.
 
+### GitHub Actions APK build
+
+The repository also includes `.github/workflows/build-android.yml`. Add an Expo access token as the repository secret `EXPO_TOKEN`, then open **Actions → Build Android APK → Run workflow**. The workflow installs the locked dependencies and runs the existing `preview` EAS profile with `--platform android --non-interactive --wait`. It also runs automatically when a version tag such as `v1.0.1` is pushed. The completed build link is available in the workflow log and EAS build result.
+
 ## Updating the app version
 
 Update the `version` field in `app.config.ts` before a new Android build:
