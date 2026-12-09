@@ -23,6 +23,8 @@ export type CrawlResult = {
   failures: Array<{ url: string; error: string }>;
 };
 
+const CRAWL_CONCURRENCY = 4;
+
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export const decodeEntities = (value: string) =>
@@ -149,6 +151,7 @@ export function htmlToMarkdown(html: string): { title: string; markdown: string 
 export async function crawlSameOrigin(
   startUrl: string,
   onProgress?: (progress: CrawlProgress) => void,
+  initialHtml?: string,
 ): Promise<CrawlResult> {
   const start = normalizeUrl(startUrl);
   const origin = new URL(start).origin;
@@ -158,37 +161,54 @@ export async function crawlSameOrigin(
   const pages: CrawlResult["pages"] = [];
   const failures: CrawlResult["failures"] = [];
 
+  let processed = 0;
   while (queue.length > 0) {
-    const currentUrl = queue.shift() as string;
-    if (visited.has(currentUrl)) continue;
-    visited.add(currentUrl);
-    onProgress?.({ visited: pages.length, queued: queue.length, currentUrl });
+    const batch = queue.splice(0, CRAWL_CONCURRENCY);
+    batch.forEach((currentUrl) => visited.add(currentUrl));
+    onProgress?.({ visited: processed, queued: queue.length, currentUrl: batch[0] });
 
-    try {
-      const html = await fetchHtml(currentUrl);
-      const parsed = htmlToMarkdown(html);
-      if (parsed.markdown.length < 20) throw new Error("ဖတ်လို့ရတဲ့ စာသား မတွေ့ပါ");
-      const links = extractLinks(html, currentUrl).filter((link) => new URL(link.url).origin === origin);
-      pages.push({
-        url: currentUrl,
-        title: parsed.title || currentUrl,
-        markdown: parsed.markdown,
-        links,
-      });
-
-      for (const link of links) {
-        const normalized = normalizeUrl(link.url);
-        if (!visited.has(normalized) && !queued.has(normalized)) {
-          queued.add(normalized);
-          queue.push(normalized);
+    const results = await Promise.all(
+      batch.map(async (currentUrl) => {
+        try {
+          const html = currentUrl === start && initialHtml ? initialHtml : await fetchHtml(currentUrl);
+          const parsed = htmlToMarkdown(html);
+          if (parsed.markdown.length < 20) throw new Error("ဖတ်လို့ရတဲ့ စာသား မတွေ့ပါ");
+          const links = extractLinks(html, currentUrl).filter((link) => new URL(link.url).origin === origin);
+          return {
+            page: {
+              url: currentUrl,
+              title: parsed.title || currentUrl,
+              markdown: parsed.markdown,
+              links,
+            },
+          };
+        } catch (error) {
+          return {
+            failure: {
+              url: currentUrl,
+              error: error instanceof Error ? error.message : "Unknown crawl error",
+            },
+          };
         }
+      }),
+    );
+
+    for (const result of results) {
+      processed += 1;
+      if (result.page) {
+        pages.push(result.page);
+        for (const link of result.page.links) {
+          const normalized = normalizeUrl(link.url);
+          if (!visited.has(normalized) && !queued.has(normalized)) {
+            queued.add(normalized);
+            queue.push(normalized);
+          }
+        }
+      } else if (result.failure) {
+        failures.push(result.failure);
       }
-    } catch (error) {
-      failures.push({
-        url: currentUrl,
-        error: error instanceof Error ? error.message : "Unknown crawl error",
-      });
     }
+    onProgress?.({ visited: processed, queued: queue.length, currentUrl: batch[batch.length - 1] });
   }
 
   return { pages, failures };

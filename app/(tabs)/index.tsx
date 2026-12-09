@@ -35,6 +35,7 @@ type ExtractedContent = {
   sourceUrl?: string;
   markdown?: string;
   links?: PageLink[];
+  initialHtml?: string;
 };
 
 type ExtractorError = {
@@ -124,6 +125,7 @@ const parseHtml = (html: string, statusLabel: string, pageUrl: string): Extracte
     sourceUrl: pageUrl,
     markdown: htmlToMarkdown(html).markdown,
     links: extractLinks(html, pageUrl),
+    initialHtml: html,
   };
 };
 
@@ -338,9 +340,9 @@ export default function HomeScreen() {
     try {
       const result = await extractFromUrl(url.trim());
       const crawl = result.sourceType === "HTML"
-        ? await crawlSameOrigin(url.trim(), ({ visited, queued, currentUrl }) => {
+          ? await crawlSameOrigin(url.trim(), ({ visited, queued, currentUrl }) => {
             setProgressText(`Crawl ${visited} ခု · queue ${queued} · ${currentUrl.replace(/^https?:\/\//, "")}`);
-          })
+          }, result.initialHtml)
         : null;
       const crawledDocs = crawl?.pages.map((page) => ({
         url: page.url,
