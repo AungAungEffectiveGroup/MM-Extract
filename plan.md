@@ -2,7 +2,7 @@
 
 ## Product scope
 
-MM Extract is a portrait-first mobile app inspired by the supplied reference image. It guides a user through Source → Review → Export to extract documentation from a URL, handle the reported link extraction failure, review the result in three output modes, and export the prepared content.
+MM Extract is a portrait-first mobile app inspired by the supplied reference image. It guides a user through Source → Review → Export to extract documentation from a URL, crawl every discoverable same-origin HTML page, translate the complete source content in formal Myanmar written style, review the result in three output modes, and export a manifest plus one Markdown file per page inside a ZIP archive.
 
 ## Implementation approach
 
@@ -11,8 +11,10 @@ MM Extract is a portrait-first mobile app inspired by the supplied reference ima
 - Validate the URL before requesting it: require `http://` or `https://`, reject malformed input, and provide Burmese inline guidance.
 - Fetch the URL with an `AbortController` timeout. Inspect `Content-Type` and the response body before parsing so an HTML page returned to a JSON-oriented extractor produces a useful Burmese explanation instead of `JSON Parse error: Unexpected character: <`.
 - Extract a readable title/headings/body using a lightweight, dependency-free HTML cleanup routine that works in Expo Web and native JavaScript. JSON responses are converted to readable key/value text rather than blindly assumed to be one shape.
+- Crawl same-origin links with a normalized visited queue until it is exhausted. Skip assets and obvious action/tracking URLs, preserve failed-page records, and keep each page as an independent review/export record.
+- Translate complete Markdown in formal textbook-like Myanmar prose while protecting technical terms, links, URLs, inline code, commands, and error messages. Preserve headings, lists, code blocks, links, warnings, and page order.
 - Present actionable error states with the status code, content type, and retry CTA. Keep a local fallback sample so the UI remains demonstrable when a network response is blocked.
-- Review results use three tabs: related pages, Myanmar translation, and PowerPoint-ready. Export is represented by a controlled completion state/toast so the flow is testable on both native and web without relying on a no-op web Alert.
+- Review results use three tabs: related pages, Myanmar translation, and PowerPoint-ready. Export creates a deterministic manifest and numbered Markdown files in one ZIP archive, then opens the platform share sheet when available. ZIP errors remain visible and do not silently fall back to a single Markdown file.
 
 ## Design system
 

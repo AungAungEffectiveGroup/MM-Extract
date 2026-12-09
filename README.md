@@ -1,14 +1,22 @@
 # MM Extract
 
-MM Extract သည် documentation link များကို စစ်ဆေးပြီး review လုပ်ရန်နှင့် presentation-ready content အဖြစ် ပြင်ဆင်ရန် တည်ဆောက်ထားသော Expo mobile app ဖြစ်သည်။ App ၏ အဓိကပြဿနာဖြေရှင်းချက်မှာ server က JSON အစား HTML error page သို့မဟုတ် login page ပြန်ပေးသည့်အခါ ဖြစ်တတ်သော `JSON Parse error: Unexpected character: <` အမှားကို တိတိကျကျရှင်းပြပေးခြင်း ဖြစ်သည်။
+MM Extract သည် documentation link များကို စစ်ဆေးပြီး review လုပ်ရန်၊ same-domain related pages များကို အဆင့်ဆင့် crawl လုပ်ရန်နှင့် presentation-ready content အဖြစ် ပြင်ဆင်ရန် တည်ဆောက်ထားသော Expo mobile app ဖြစ်သည်။ Crawled page တစ်ခုချင်းစီကို မူရင်းအစီအစဉ်အတိုင်း formal Myanmar written style ဖြင့် အပြည့်အစုံ ဘာသာပြန်ပြီး Markdown ဖိုင်များနှင့် manifest ပါဝင်သော ZIP archive အဖြစ် export ပြုလုပ်နိုင်သည်။ App ၏ အဓိကပြဿနာဖြေရှင်းချက်မှာ server က JSON အစား HTML error page သို့မဟုတ် login page ပြန်ပေးသည့်အခါ ဖြစ်တတ်သော `JSON Parse error: Unexpected character: <` အမှားကို တိတိကျကျရှင်းပြပေးခြင်း ဖြစ်သည်။
 
 ## Main flow
 
 App သည် workflow သုံးဆင့်ဖြင့် အလုပ်လုပ်သည်။
 
 1. **Source** — Documentation URL ထည့်ပြီး extract လုပ်ပါ။ URL သည် `http://` သို့မဟုတ် `https://` ဖြင့် စရပါမည်။
-2. **Review** — Extract လုပ်ထားသော title, content နှင့် headings များကို ပြန်စစ်ပါ။ Related pages, Myanmar translation နှင့် PowerPoint-ready tabs များကို ကြည့်နိုင်ပါသည်။
-3. **Export** — Review ပြီးသော content ကို share/export လုပ်နိုင်ပါသည်။
+2. **Review** — Extract လုပ်ထားသော title, content နှင့် headings များကို ပြန်စစ်ပါ။ Related pages, full Myanmar translation နှင့် PowerPoint-ready tabs များကို ကြည့်နိုင်ပါသည်။
+3. **Export** — Crawled page များအားလုံး၏ Markdown ဖိုင်များ၊ manifest နှင့် crawl failure records များပါဝင်သော ZIP archive ကို share/export လုပ်နိုင်ပါသည်။
+
+## Full crawl, translation, and ZIP export
+
+Source page မှ discoverable ဖြစ်သော same-origin HTML links များကို visited set နှင့် queue အသုံးပြု၍ queue ပြီးဆုံးသည်အထိ crawl လုပ်ပါသည်။ Fragment, duplicate trailing slash, asset, tracking, login/action URL များကို normalize သို့မဟုတ် skip လုပ်ပြီး failed, blocked နှင့် inaccessible pages များကို review အတွက် မှတ်တမ်းတင်ပါသည်။
+
+ဘာသာပြန်မှုသည် summary မဟုတ်ဘဲ source content အပြည့်အစုံကို heading, list, link, code block, warning နှင့် မူရင်းအစီအစဉ်များ မပျက်စေဘဲ ပြန်လည်ဖော်ပြပါသည်။ Product names, UI labels, technical terms, commands, URLs, file names နှင့် error messages များကို မူရင်းအတိုင်း ထိန်းသိမ်းထားပြီး ၎င်းတို့၏ အဓိပ္ပာယ်ကို formal Myanmar explanatory prose ဖြင့် ရှင်းပြပါသည်။
+
+Export လုပ်သည့်အခါ manifest Markdown နှင့် page တစ်ခုချင်းစီအတွက် numbered Markdown ဖိုင်များကို `MM-Extract-all.zip` တစ်ခုထဲသို့ ထည့်ပေးပါသည်။ ZIP မဖန်တီးနိုင်ပါက single-file fallback မပြုလုပ်ဘဲ အမှားအခြေအနေကို ပြသပြီး retry လုပ်နိုင်စေပါသည်။
 
 ## Error handling
 
