@@ -373,6 +373,7 @@ export default function HomeScreen() {
   const [reviewMode, setReviewMode] = useState<"archive" | "deck">("archive");
   const [deckSelectedUrls, setDeckSelectedUrls] = useState<string[]>([]);
   const styleTranslateMutation = trpc.translation.translate.useMutation();
+  const [includeDuplicates, setIncludeDuplicates] = useState(false);
 
   const isValidUrl = useMemo(() => {
     try {
@@ -393,20 +394,27 @@ export default function HomeScreen() {
     const fingerprints = new Set<string>();
     const recommended: PageDoc[] = [];
     const excluded: { doc: PageDoc; reason: string }[] = [];
+    const duplicates: PageDoc[] = [];
     for (const doc of docs) {
       const reason = deckExclusionReasonFor(doc);
       const fingerprint = deckFingerprintFor(doc);
       if (reason) {
         excluded.push({ doc, reason });
       } else if (fingerprints.has(fingerprint)) {
+        duplicates.push(doc);
         excluded.push({ doc, reason: "တူညီသောအကြောင်းအရာ ထပ်နေပါသည်" });
       } else {
         fingerprints.add(fingerprint);
         recommended.push(doc);
       }
     }
-    return { recommended, excluded };
+    return { recommended, excluded, duplicates };
   }, [docs]);
+
+  const deckSelectableDocs = useMemo(
+    () => includeDuplicates ? [...deckAnalysis.recommended, ...deckAnalysis.duplicates] : deckAnalysis.recommended,
+    [deckAnalysis.recommended, deckAnalysis.duplicates, includeDuplicates],
+  );
 
   const selectedDeckDocs = useMemo(
     () => docs.filter((doc) => deckSelectedUrls.includes(doc.url)),
@@ -415,9 +423,17 @@ export default function HomeScreen() {
 
   const deckFilteredDocs = useMemo(() => {
     const query = reviewQuery.trim().toLowerCase();
-    if (!query) return deckAnalysis.recommended;
-    return deckAnalysis.recommended.filter((doc) => `${doc.title} ${doc.url}`.toLowerCase().includes(query));
-  }, [deckAnalysis.recommended, reviewQuery]);
+    if (!query) return deckSelectableDocs;
+    return deckSelectableDocs.filter((doc) => `${doc.title} ${doc.url}`.toLowerCase().includes(query));
+  }, [deckSelectableDocs, reviewQuery]);
+
+  const deckTopicGroups = useMemo(() => {
+    return deckSelectableDocs.reduce<Record<string, PageDoc[]>>((groups, doc) => {
+      const topic = deckCategoryFor(doc.url);
+      groups[topic] = [...(groups[topic] ?? []), doc];
+      return groups;
+    }, {});
+  }, [deckSelectableDocs]);
 
   const runExtraction = async (useSample = false) => {
     setUrlTouched(true);
@@ -425,6 +441,7 @@ export default function HomeScreen() {
     setToast("");
     setReviewMode("archive");
     setDeckSelectedUrls([]);
+    setIncludeDuplicates(false);
     if (useSample) {
       setReviewQuery("");
       setVisibleDocCount(50);
@@ -575,6 +592,7 @@ export default function HomeScreen() {
       "",
       `- Source domain: ${new URL(url.trim()).origin}`,
       `- Crawled pages: ${list.length}`,
+      `- Translated pages: ${list.filter((doc) => doc.status === "done").length}`,
       `- Failed pages: ${failed.length}`,
       "- Translation style: formal Myanmar written prose; full source content preserved",
       "",
@@ -601,17 +619,22 @@ export default function HomeScreen() {
 
   const handleExport = async () => {
     if (!content) return;
-    const done = docs.filter((doc) => doc.status === "done");
-    if (done.length === 0) {
-      setToast("အရင်ဆုံး 'အပြည့်အစုံ ဘာသာပြန်မယ်' ကို နှိပ်ပါ");
+    const available = docs.filter((doc) => doc.status !== "error");
+    if (available.length === 0) {
+      setToast("Export လုပ်ရန် အောင်မြင်သော page မတွေ့ပါ");
       return;
     }
-    await shareDocs(done, "MM-Extract-all.zip", "MM Extract (.zip)");
+    await shareDocs(available, "MM-Extract-all.zip", "MM Extract Full Archive (.zip)");
   };
 
   const exportDeckOutline = async () => {
     if (selectedDeckDocs.length === 0) {
       setToast("Deck Builder တွင် page အနည်းဆုံးတစ်ခု ရွေးချယ်ပါ");
+      return;
+    }
+    const untranslated = selectedDeckDocs.filter((doc) => doc.status !== "done");
+    if (untranslated.length > 0) {
+      setToast(`ရွေးထားသော page ${untranslated.length} ခုကို အရင်ဆုံး မြန်မာဘာသာပြန်ပါ`);
       return;
     }
     const grouped = selectedDeckDocs.reduce<Record<string, PageDoc[]>>((groups, doc) => {
@@ -746,14 +769,10 @@ export default function HomeScreen() {
           autoCorrect={false}
           style={styles.reviewSearchInput}
         />
-        <Pressable
-          disabled={isProcessing || isExtracting}
-          onPress={() => processAll(false)}
-          style={({ pressed }) => [styles.extractButton, { marginTop: 14, alignSelf: "flex-start" }, pressed && styles.pressed, isProcessing && styles.disabledButton]}
-        >
-          {isProcessing ? <ActivityIndicator size="small" color={palette.paper} /> : null}
-          <Text style={styles.extractButtonText}>{isProcessing ? progressText || "လုပ်ဆောင်နေသည်" : "အပြည့်အစုံ ဘာသာပြန်မယ်"}</Text>
-        </Pressable>
+        <View style={styles.archiveNotice}>
+          <Ionicons name="information-circle-outline" size={18} color={palette.blue} />
+          <Text style={styles.archiveNoticeText}>Full Archive သည် crawl လုပ်ထားသော source record များကို သိမ်းထားပါသည်။ ဘာသာပြန်ရန် Deck Builder တွင် topic သို့မဟုတ် page များကို ရွေးချယ်ပါ။</Text>
+        </View>
         <View style={styles.relatedList}>
           {filteredDocs.slice(0, visibleDocCount).map((doc) => {
             const index = docs.indexOf(doc);
@@ -808,17 +827,18 @@ export default function HomeScreen() {
             <Text style={styles.deckSummaryTitle}>PowerPoint Deck အတွက် ရွေးချယ်ခြင်း</Text>
             <Text style={styles.deckSummaryText}>Full Archive ထဲက မလိုအပ်သော index၊ တိုတောင်းသော page နှင့် ထပ်နေသောအကြောင်းအရာများကို အလိုအလျောက် ခွဲထားပြီး သင့်ရွေးချယ်မှုကို သီးခြား export လုပ်နိုင်ပါသည်။</Text>
             <View style={styles.reviewStatsRow}>
-              <Text style={styles.reviewStatsText}>အကြံပြု {deckAnalysis.recommended.length} ခု</Text>
+              <Text style={styles.reviewStatsText}>ရွေးနိုင် {deckSelectableDocs.length} ခု</Text>
+              <Text style={styles.reviewStatsText}>Topic {Object.keys(deckTopicGroups).length} ခု</Text>
               <Text style={styles.reviewStatsText}>ရွေးထား {selectedDeckDocs.length} ခု</Text>
               <Text style={styles.reviewStatsText}>ဖယ်ထား {deckAnalysis.excluded.length} ခု</Text>
             </View>
           </View>
           <View style={styles.deckActionRow}>
             <Pressable
-              onPress={() => setDeckSelectedUrls(deckAnalysis.recommended.map((doc) => doc.url))}
+              onPress={() => setDeckSelectedUrls(deckSelectableDocs.map((doc) => doc.url))}
               style={({ pressed }) => [styles.deckActionButton, pressed && styles.pressed]}
             >
-              <Text style={styles.deckActionText}>Recommended အားလုံးရွေးမယ်</Text>
+              <Text style={styles.deckActionText}>ရွေးနိုင်သော page အားလုံး</Text>
             </Pressable>
             <Pressable
               onPress={() => setDeckSelectedUrls([])}
@@ -826,6 +846,46 @@ export default function HomeScreen() {
             >
               <Text style={styles.deckClearText}>ဖယ်မယ်</Text>
             </Pressable>
+          </View>
+          <Pressable
+            onPress={() => {
+              const nextValue = !includeDuplicates;
+              setIncludeDuplicates(nextValue);
+              if (!nextValue) {
+                const duplicateUrls = new Set(deckAnalysis.duplicates.map((doc) => doc.url));
+                setDeckSelectedUrls((current) => current.filter((selectedUrl) => !duplicateUrls.has(selectedUrl)));
+              }
+            }}
+            style={({ pressed }) => [styles.duplicateToggle, pressed && styles.pressed]}
+          >
+            <Ionicons name={includeDuplicates ? "checkbox" : "square-outline"} size={20} color={includeDuplicates ? palette.blue : palette.mutedDark} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.duplicateToggleTitle}>Duplicate pages ကိုပါ ရွေးချယ်ခွင့်ပြုမယ်</Text>
+              <Text style={styles.excludedMeta}>{deckAnalysis.duplicates.length} duplicate pages ကို လက်ရှိ {includeDuplicates ? "ပြထားသည်" : "ဖယ်ထားသည်"}</Text>
+            </View>
+          </Pressable>
+          <Text style={styles.topicHeading}>Topic အလိုက် ရွေးချယ်မယ်</Text>
+          <View style={styles.topicList}>
+            {Object.entries(deckTopicGroups).map(([topic, topicDocs]) => {
+              const topicUrls = topicDocs.map((doc) => doc.url);
+              const allSelected = topicUrls.every((topicUrl) => deckSelectedUrls.includes(topicUrl));
+              return (
+                <View key={topic} style={styles.topicRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.topicTitle}>{topic}</Text>
+                    <Text style={styles.excludedMeta}>{topicDocs.length} pages</Text>
+                  </View>
+                  <Pressable
+                    onPress={() => setDeckSelectedUrls((current) => allSelected
+                      ? current.filter((selectedUrl) => !topicUrls.includes(selectedUrl))
+                      : Array.from(new Set([...current, ...topicUrls])))}
+                    style={({ pressed }) => [styles.topicSelectButton, allSelected && styles.topicSelectButtonActive, pressed && styles.pressed]}
+                  >
+                    <Text style={[styles.topicSelectText, allSelected && styles.topicSelectTextActive]}>{allSelected ? "ဖယ်မယ်" : "Topic ရွေးမယ်"}</Text>
+                  </Pressable>
+                </View>
+              );
+            })}
           </View>
           <TextInput
             value={reviewQuery}
@@ -1186,6 +1246,18 @@ const styles = StyleSheet.create({
   relatedText: { color: "#494C59", fontSize: 14, fontWeight: "700", flex: 1 },
   relatedUrl: { color: "#8A8E9C", fontSize: 10, marginTop: 3 },
   relatedStatus: { color: "#6D7182", fontSize: 10, fontWeight: "800", marginTop: 3 },
+  archiveNotice: { flexDirection: "row", alignItems: "flex-start", gap: 8, backgroundColor: "#EEF4FF", borderRadius: 12, padding: 11, marginTop: 14 },
+  archiveNoticeText: { color: "#3557A2", fontSize: 12, lineHeight: 18, flex: 1 },
+  duplicateToggle: { flexDirection: "row", alignItems: "center", gap: 9, backgroundColor: "#F7F7F9", borderRadius: 12, padding: 11, marginTop: 12 },
+  duplicateToggleTitle: { color: "#555866", fontSize: 12, fontWeight: "800" },
+  topicHeading: { color: palette.ink, fontSize: 14, fontWeight: "900", marginTop: 18 },
+  topicList: { marginTop: 8, gap: 8 },
+  topicRow: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "#F7F7F9", borderRadius: 11, padding: 10 },
+  topicTitle: { color: "#494C59", fontSize: 12, fontWeight: "900" },
+  topicSelectButton: { backgroundColor: palette.blueSoft, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8 },
+  topicSelectButtonActive: { backgroundColor: palette.blue },
+  topicSelectText: { color: "#3557A2", fontSize: 10, fontWeight: "900" },
+  topicSelectTextActive: { color: palette.paper },
   deckRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: "#EFF0F3" },
   deckExportButton: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: palette.blue, borderRadius: 14, paddingVertical: 13, marginTop: 18 },
   deckExportText: { color: palette.paper, fontSize: 12, fontWeight: "900" },
