@@ -7,12 +7,18 @@ import * as ReactNative from "react-native";
 const bundleId = "space.manus.mmextract.t110346254726430";
 const timestamp = bundleId.split(".").pop()?.replace(/^t/, "") ?? "";
 const schemeFromBundleId = `manus${timestamp}`;
+const DEFAULT_API_BASE_URL = "https://mmextract-8xxowvmn.manus.space";
 
-const extra = (Constants.expoConfig?.extra ?? {}) as Record<string, string | undefined>;
+const extra = (Constants.expoConfig?.extra ?? {}) as Record<
+  string,
+  string | undefined
+>;
 
 const env = {
-  portal: extra.oauthPortalUrl ?? process.env.EXPO_PUBLIC_OAUTH_PORTAL_URL ?? "",
-  server: extra.oauthServerUrl ?? process.env.EXPO_PUBLIC_OAUTH_SERVER_URL ?? "",
+  portal:
+    extra.oauthPortalUrl ?? process.env.EXPO_PUBLIC_OAUTH_PORTAL_URL ?? "",
+  server:
+    extra.oauthServerUrl ?? process.env.EXPO_PUBLIC_OAUTH_SERVER_URL ?? "",
   appId: extra.appId ?? process.env.EXPO_PUBLIC_APP_ID ?? "",
   ownerId: process.env.EXPO_PUBLIC_OWNER_OPEN_ID ?? "",
   ownerName: process.env.EXPO_PUBLIC_OWNER_NAME ?? "",
@@ -34,12 +40,16 @@ export const API_BASE_URL = env.apiBaseUrl;
  */
 export function getApiBaseUrl(): string {
   // If API_BASE_URL is set, use it
-  if (API_BASE_URL) {
+  if (API_BASE_URL && /^https?:\/\//i.test(API_BASE_URL)) {
     return API_BASE_URL.replace(/\/$/, "");
   }
 
   // On web, derive from current hostname by replacing port 8081 with 3000
-  if (ReactNative.Platform.OS === "web" && typeof window !== "undefined" && window.location) {
+  if (
+    ReactNative.Platform.OS === "web" &&
+    typeof window !== "undefined" &&
+    window.location
+  ) {
     const { protocol, hostname } = window.location;
     // Pattern: 8081-sandboxid.region.domain -> 3000-sandboxid.region.domain
     const apiHostname = hostname.replace(/^8081-/, "3000-");
@@ -48,8 +58,9 @@ export function getApiBaseUrl(): string {
     }
   }
 
-  // Fallback to empty (will use relative URL)
-  return "";
+  // Native builds have no browser hostname. Use the published server rather
+  // than returning a relative URL, which Android rejects as malformed.
+  return DEFAULT_API_BASE_URL;
 }
 
 export const SESSION_TOKEN_KEY = "app_session_token";

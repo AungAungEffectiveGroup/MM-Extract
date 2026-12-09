@@ -17,6 +17,9 @@ jobs:
     name: Build Android APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      # Public API origin required by native builds; no credential is stored here.
+      EXPO_PUBLIC_API_BASE_URL: https://mmextract-8xxowvmn.manus.space
 
     steps:
       - name: Check out repository

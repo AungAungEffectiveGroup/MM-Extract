@@ -31,11 +31,17 @@ const env = {
   appName: "MM Extract",
   appSlug: "mmextract",
   // Durable project logo metadata; native launcher files remain local assets below.
-  logoUrl: "https://files.manuscdn.com/user_upload_by_module/session_file/310519663858909289/knYQHIKrRPhBSyWG.png",
+  logoUrl:
+    "https://files.manuscdn.com/user_upload_by_module/session_file/310519663858909289/knYQHIKrRPhBSyWG.png",
   scheme: schemeFromBundleId,
   iosBundleId: bundleId,
   androidPackage: bundleId,
 };
+
+// Native builds do not have a browser hostname from which to derive the API
+// origin. Keep this public origin as a safe fallback for APKs built outside
+// the Manus preview environment; EXPO_PUBLIC_API_BASE_URL still overrides it.
+const defaultApiBaseUrl = "https://mmextract-8xxowvmn.manus.space";
 
 // Expo serializes this browser-safe subset into native and web bundles. The server-only
 // MANUS_API_KEY and MANUS_JWT_SECRET must never enter this object.
@@ -55,7 +61,7 @@ const publicRuntime = {
     process.env.VITE_APP_ID ??
     process.env.EXPO_PUBLIC_APP_ID ??
     "",
-  apiBaseUrl: process.env.EXPO_PUBLIC_API_BASE_URL ?? "",
+  apiBaseUrl: process.env.EXPO_PUBLIC_API_BASE_URL || defaultApiBaseUrl,
 };
 
 const config: ExpoConfig = {
@@ -70,9 +76,9 @@ const config: ExpoConfig = {
   ios: {
     supportsTablet: true,
     bundleIdentifier: env.iosBundleId,
-    "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
-      }
+    infoPlist: {
+      ITSAppUsesNonExemptEncryption: false,
+    },
   },
   android: {
     adaptiveIcon: {
@@ -110,7 +116,8 @@ const config: ExpoConfig = {
     [
       "expo-audio",
       {
-        microphonePermission: "Allow $(PRODUCT_NAME) to access your microphone.",
+        microphonePermission:
+          "Allow $(PRODUCT_NAME) to access your microphone.",
       },
     ],
     [
