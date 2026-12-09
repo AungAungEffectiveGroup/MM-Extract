@@ -282,7 +282,7 @@ flowchart TD
 | --- | --- |
 | App name / App အမည် | MM Extract |
 | Expo slug | `mmextract` |
-| Version / Version | `1.0.1` |
+| Version / Version | `1.0.7` |
 | Android package | `space.manus.mmextract.t110346254726430` |
 | Expo SDK | 58 |
 | Framework | Expo Router + React Native |
