@@ -566,8 +566,9 @@ export default function HomeScreen() {
         if (markdown.length < 20) throw new Error("ဖတ်လို့ရတဲ့ စာသား မတွေ့ပါ");
         const chunks = splitMarkdownForTranslation(markdown);
         const translatedParts: string[] = [];
-        for (const chunk of chunks) {
-          translatedParts.push((await styleTranslateMutation.mutateAsync({ text: chunk })).text);
+        for (let chunkIndex = 0; chunkIndex < chunks.length; chunkIndex++) {
+          setProgressText(`${step + 1}/${total} · ${doc.title.slice(0, 28)} · ${chunkIndex + 1}/${chunks.length}`);
+          translatedParts.push((await styleTranslateMutation.mutateAsync({ text: chunks[chunkIndex] })).text);
         }
         const translated = translatedParts.join("\n\n");
         updateDoc(i, { title, markdown, translated, status: "done" });
@@ -870,20 +871,23 @@ export default function HomeScreen() {
               const topicUrls = topicDocs.map((doc) => doc.url);
               const allSelected = topicUrls.every((topicUrl) => deckSelectedUrls.includes(topicUrl));
               return (
-                <View key={topic} style={styles.topicRow}>
+                <Pressable
+                  key={topic}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: allSelected }}
+                  onPress={() => setDeckSelectedUrls((current) => allSelected
+                    ? current.filter((selectedUrl) => !topicUrls.includes(selectedUrl))
+                    : Array.from(new Set([...current, ...topicUrls])))}
+                  style={({ pressed }) => [styles.topicRow, allSelected && styles.topicRowSelected, pressed && styles.pressed]}
+                >
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.topicTitle}>{topic}</Text>
+                    <Text style={[styles.topicTitle, allSelected && styles.topicTitleSelected]}>{topic}</Text>
                     <Text style={styles.excludedMeta}>{topicDocs.length} pages</Text>
                   </View>
-                  <Pressable
-                    onPress={() => setDeckSelectedUrls((current) => allSelected
-                      ? current.filter((selectedUrl) => !topicUrls.includes(selectedUrl))
-                      : Array.from(new Set([...current, ...topicUrls])))}
-                    style={({ pressed }) => [styles.topicSelectButton, allSelected && styles.topicSelectButtonActive, pressed && styles.pressed]}
-                  >
-                    <Text style={[styles.topicSelectText, allSelected && styles.topicSelectTextActive]}>{allSelected ? "ဖယ်မယ်" : "Topic ရွေးမယ်"}</Text>
-                  </Pressable>
-                </View>
+                  <View style={[styles.topicSelectIndicator, allSelected && styles.topicSelectIndicatorActive]}>
+                    <Ionicons name={allSelected ? "checkmark" : "add"} size={18} color={allSelected ? palette.paper : palette.blue} />
+                  </View>
+                </Pressable>
               );
             })}
           </View>
@@ -1252,8 +1256,12 @@ const styles = StyleSheet.create({
   duplicateToggleTitle: { color: "#555866", fontSize: 12, fontWeight: "800" },
   topicHeading: { color: palette.ink, fontSize: 14, fontWeight: "900", marginTop: 18 },
   topicList: { marginTop: 8, gap: 8 },
-  topicRow: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "#F7F7F9", borderRadius: 11, padding: 10 },
+  topicRow: { flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: "#F7F7F9", borderRadius: 11, padding: 13, minHeight: 58 },
+  topicRowSelected: { backgroundColor: palette.blueSoft, borderWidth: 1, borderColor: "#BFD1FF" },
   topicTitle: { color: "#494C59", fontSize: 12, fontWeight: "900" },
+  topicTitleSelected: { color: "#294C9B" },
+  topicSelectIndicator: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: "#E4E7EF" },
+  topicSelectIndicatorActive: { backgroundColor: palette.blue },
   topicSelectButton: { backgroundColor: palette.blueSoft, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8 },
   topicSelectButtonActive: { backgroundColor: palette.blue },
   topicSelectText: { color: "#3557A2", fontSize: 10, fontWeight: "900" },
