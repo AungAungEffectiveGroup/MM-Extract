@@ -76,6 +76,34 @@ const normalizeText = (value: string) =>
     .replace(/\s+([,.;:!?])/g, "$1")
     .trim();
 
+const deckCategoryFor = (url: string) => {
+  try {
+    const parts = new URL(url).pathname.split("/").filter(Boolean);
+    return parts[1] || parts[0] || "main";
+  } catch {
+    return "main";
+  }
+};
+
+const deckFingerprintFor = (doc: PageDoc) =>
+  `${doc.title.toLowerCase()}|${doc.markdown.replace(/[`#\s]+/g, " ").trim().toLowerCase().slice(0, 260)}`;
+
+const deckExclusionReasonFor = (doc: PageDoc) => {
+  const title = doc.title.toLowerCase();
+  let path = "";
+  try {
+    path = new URL(doc.url).pathname.replace(/\/+$/, "").toLowerCase();
+  } catch {
+    // Keep the default path for malformed or sample URLs.
+  }
+  if (doc.status === "error") return "Fetch မအောင်မြင်ပါ";
+  if (doc.markdown.trim().length < 240) return "အကြောင်းအရာတိုလွန်းပါသည်";
+  if (/\/(tutorial|how-to|explanation|reference|topics)$/.test(path) || /^(home|handbook|index|contents?)\b/.test(title)) {
+    return "အုပ်စုအညွှန်းစာမျက်နှာ ဖြစ်ပါသည်";
+  }
+  return null;
+};
+
 const decodeEntities = (value: string) =>
   value
     .replace(/&nbsp;/gi, " ")
@@ -303,6 +331,8 @@ export default function HomeScreen() {
   const [progressText, setProgressText] = useState("");
   const [reviewQuery, setReviewQuery] = useState("");
   const [visibleDocCount, setVisibleDocCount] = useState(50);
+  const [reviewMode, setReviewMode] = useState<"archive" | "deck">("archive");
+  const [deckSelectedUrls, setDeckSelectedUrls] = useState<string[]>([]);
 
   const isValidUrl = useMemo(() => {
     try {
@@ -319,10 +349,42 @@ export default function HomeScreen() {
     return docs.filter((doc) => `${doc.title} ${doc.url} ${doc.status}`.toLowerCase().includes(query));
   }, [docs, reviewQuery]);
 
+  const deckAnalysis = useMemo(() => {
+    const fingerprints = new Set<string>();
+    const recommended: PageDoc[] = [];
+    const excluded: { doc: PageDoc; reason: string }[] = [];
+    for (const doc of docs) {
+      const reason = deckExclusionReasonFor(doc);
+      const fingerprint = deckFingerprintFor(doc);
+      if (reason) {
+        excluded.push({ doc, reason });
+      } else if (fingerprints.has(fingerprint)) {
+        excluded.push({ doc, reason: "တူညီသောအကြောင်းအရာ ထပ်နေပါသည်" });
+      } else {
+        fingerprints.add(fingerprint);
+        recommended.push(doc);
+      }
+    }
+    return { recommended, excluded };
+  }, [docs]);
+
+  const selectedDeckDocs = useMemo(
+    () => docs.filter((doc) => deckSelectedUrls.includes(doc.url)),
+    [docs, deckSelectedUrls],
+  );
+
+  const deckFilteredDocs = useMemo(() => {
+    const query = reviewQuery.trim().toLowerCase();
+    if (!query) return deckAnalysis.recommended;
+    return deckAnalysis.recommended.filter((doc) => `${doc.title} ${doc.url}`.toLowerCase().includes(query));
+  }, [deckAnalysis.recommended, reviewQuery]);
+
   const runExtraction = async (useSample = false) => {
     setUrlTouched(true);
     setExported(false);
     setToast("");
+    setReviewMode("archive");
+    setDeckSelectedUrls([]);
     if (useSample) {
       setReviewQuery("");
       setVisibleDocCount(50);
@@ -491,6 +553,52 @@ export default function HomeScreen() {
     await shareDocs(done, "MM-Extract-all.zip", "MM Extract (.zip)");
   };
 
+  const exportDeckOutline = async () => {
+    if (selectedDeckDocs.length === 0) {
+      setToast("Deck Builder တွင် page အနည်းဆုံးတစ်ခု ရွေးချယ်ပါ");
+      return;
+    }
+    const grouped = selectedDeckDocs.reduce<Record<string, PageDoc[]>>((groups, doc) => {
+      const category = deckCategoryFor(doc.url);
+      groups[category] = [...(groups[category] ?? []), doc];
+      return groups;
+    }, {});
+    const outline = [
+      "# MM Extract Deck outline",
+      "",
+      `- Selected pages: ${selectedDeckDocs.length}`,
+      "- Archive: Full crawl Markdown files remain available separately",
+      "- Selection rule: user-selected recommended pages; index, short, error, and duplicate pages are excluded from this outline",
+      "",
+      ...Object.entries(grouped).flatMap(([category, categoryDocs]) => [
+        `## ${category}`,
+        "",
+        ...categoryDocs.flatMap((doc, index) => [
+          `### ${index + 1}. ${doc.title}`,
+          `- Source: ${doc.url}`,
+          `- Status: ${doc.status}`,
+          "",
+          doc.translated || doc.markdown.slice(0, 1800),
+          "",
+        ]),
+      ]),
+    ].join("\n");
+    const entries = [
+      { name: "000-deck-outline.md", content: outline },
+      ...selectedDeckDocs.map((doc, index) => ({
+        name: fileNameFor(doc.url, index + 1),
+        content: composeMarkdown(doc),
+      })),
+    ];
+    try {
+      const uri = await writeZip("MM-Extract-deck-outline.zip", entries);
+      await shareFile(uri, "MM Extract Deck Outline (.zip)", "application/zip");
+      setToast(`Deck Outline ZIP ပြင်ဆင်ပြီးပါပြီ (${selectedDeckDocs.length} pages)`);
+    } catch (exportError) {
+      setToast(`Deck Outline export မအောင်မြင်ပါ — ${exportError instanceof Error ? exportError.message : "ပြန်ကြိုးစားပါ"}`);
+    }
+  };
+
   const renderTabContent = () => {
     if (!content) return null;
     if (activeTab === "translation") {
@@ -550,6 +658,22 @@ export default function HomeScreen() {
         <Text style={styles.tabBodyMeta}>
           {docs.length > 1 ? `Same-domain page ${docs.length - 1} ခုနှင့် main page ကို တွေ့ပါပြီ` : "ဆက်စပ် page မတွေ့ပါ"}
         </Text>
+        <View style={styles.reviewModeRow}>
+          <Pressable
+            onPress={() => setReviewMode("archive")}
+            style={[styles.reviewModeButton, reviewMode === "archive" && styles.reviewModeButtonActive]}
+          >
+            <Text style={[styles.reviewModeText, reviewMode === "archive" && styles.reviewModeTextActive]}>Full Archive</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => setReviewMode("deck")}
+            style={[styles.reviewModeButton, reviewMode === "deck" && styles.reviewModeButtonActive]}
+          >
+            <Text style={[styles.reviewModeText, reviewMode === "deck" && styles.reviewModeTextActive]}>Deck Builder</Text>
+          </Pressable>
+        </View>
+        {reviewMode === "archive" ? (
+        <>
         <View style={styles.reviewStatsRow}>
           <Text style={styles.reviewStatsText}>{docs.length} pages · ပြထား {Math.min(visibleDocCount, filteredDocs.length)} ခု</Text>
           <Text style={styles.reviewStatsText}>ပြီးစီး {docs.filter((doc) => doc.status === "done").length}</Text>
@@ -621,6 +745,92 @@ export default function HomeScreen() {
           </Pressable>
         ) : null}
         {filteredDocs.length === 0 ? <Text style={styles.emptyReviewText}>ရှာဖွေမှုနှင့် ကိုက်ညီသော page မတွေ့ပါ။</Text> : null}
+        </>
+        ) : (
+        <>
+          <View style={styles.deckSummaryCard}>
+            <Text style={styles.deckSummaryTitle}>PowerPoint Deck အတွက် ရွေးချယ်ခြင်း</Text>
+            <Text style={styles.deckSummaryText}>Full Archive ထဲက မလိုအပ်သော index၊ တိုတောင်းသော page နှင့် ထပ်နေသောအကြောင်းအရာများကို အလိုအလျောက် ခွဲထားပြီး သင့်ရွေးချယ်မှုကို သီးခြား export လုပ်နိုင်ပါသည်။</Text>
+            <View style={styles.reviewStatsRow}>
+              <Text style={styles.reviewStatsText}>အကြံပြု {deckAnalysis.recommended.length} ခု</Text>
+              <Text style={styles.reviewStatsText}>ရွေးထား {selectedDeckDocs.length} ခု</Text>
+              <Text style={styles.reviewStatsText}>ဖယ်ထား {deckAnalysis.excluded.length} ခု</Text>
+            </View>
+          </View>
+          <View style={styles.deckActionRow}>
+            <Pressable
+              onPress={() => setDeckSelectedUrls(deckAnalysis.recommended.map((doc) => doc.url))}
+              style={({ pressed }) => [styles.deckActionButton, pressed && styles.pressed]}
+            >
+              <Text style={styles.deckActionText}>Recommended အားလုံးရွေးမယ်</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setDeckSelectedUrls([])}
+              style={({ pressed }) => [styles.deckClearButton, pressed && styles.pressed]}
+            >
+              <Text style={styles.deckClearText}>ဖယ်မယ်</Text>
+            </Pressable>
+          </View>
+          <TextInput
+            value={reviewQuery}
+            onChangeText={(value) => {
+              setReviewQuery(value);
+              setVisibleDocCount(50);
+            }}
+            placeholder="Deck page title သို့မဟုတ် URL ဖြင့် ရှာပါ"
+            placeholderTextColor="#9A9EAC"
+            autoCapitalize="none"
+            autoCorrect={false}
+            style={styles.reviewSearchInput}
+          />
+          <View style={styles.relatedList}>
+            {deckFilteredDocs.slice(0, visibleDocCount).map((doc) => {
+              const selected = deckSelectedUrls.includes(doc.url);
+              return (
+                <Pressable
+                  key={doc.url}
+                  onPress={() => setDeckSelectedUrls((current) => selected ? current.filter((url) => url !== doc.url) : [...current, doc.url])}
+                  style={({ pressed }) => [styles.deckRow, pressed && styles.pressed]}
+                >
+                  <Ionicons name={selected ? "checkbox" : "square-outline"} size={22} color={selected ? palette.blue : palette.mutedDark} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.relatedText} numberOfLines={2}>{doc.title}</Text>
+                    <Text style={styles.relatedUrl} numberOfLines={1}>{doc.url}</Text>
+                    <Text style={styles.relatedStatus}>{deckCategoryFor(doc.url)}</Text>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+          {deckFilteredDocs.length > visibleDocCount ? (
+            <Pressable onPress={() => setVisibleDocCount((count) => count + 50)} style={({ pressed }) => [styles.showMoreButton, pressed && styles.pressed]}>
+              <Text style={styles.showMoreText}>နောက်ထပ် 50 recommended pages ပြမယ် ({visibleDocCount}/{deckFilteredDocs.length})</Text>
+            </Pressable>
+          ) : null}
+          <Text style={styles.excludedHeading}>Excluded pages ({deckAnalysis.excluded.length})</Text>
+          <Text style={styles.excludedMeta}>Index၊ short၊ error နှင့် duplicate page များကို Full Archive တွင် မဖျက်ဘဲ ဤနေရာတွင်သာ Deck အတွက် ခွဲပြထားပါသည်။</Text>
+          <View style={styles.excludedList}>
+            {deckAnalysis.excluded.slice(0, 20).map(({ doc, reason }) => (
+              <View key={doc.url} style={styles.excludedRow}>
+                <Ionicons name="remove-circle-outline" size={17} color={palette.mutedDark} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.excludedTitle} numberOfLines={1}>{doc.title}</Text>
+                  <Text style={styles.excludedMeta} numberOfLines={1}>{reason} · {doc.url}</Text>
+                </View>
+              </View>
+            ))}
+          </View>
+          {deckAnalysis.excluded.length > 20 ? <Text style={styles.excludedMeta}>ပထမ 20 ခုကိုသာ ပြထားပါသည်။ ကျန်သော {deckAnalysis.excluded.length - 20} ခုသည် Full Archive တွင် ဆက်လက်ရှိပါသည်။</Text> : null}
+          <Pressable
+            disabled={selectedDeckDocs.length === 0}
+            onPress={exportDeckOutline}
+            style={({ pressed }) => [styles.deckExportButton, selectedDeckDocs.length === 0 && styles.disabledButton, pressed && styles.pressed]}
+          >
+            <Ionicons name="download-outline" size={18} color={palette.paper} />
+            <Text style={styles.deckExportText}>Selected pages ကို Deck Outline ZIP ထုတ်မယ်</Text>
+          </Pressable>
+        </>
+        )}
       </View>
     );
   };
@@ -889,9 +1099,22 @@ const styles = StyleSheet.create({
   tabBodyTitle: { color: palette.ink, fontSize: 18, fontWeight: "900" },
   tabBodyMeta: { color: palette.mutedDark, fontSize: 12, marginTop: 5 },
   tabBodyText: { color: "#4B4E5B", fontSize: 14, lineHeight: 22, marginTop: 17 },
+  reviewModeRow: { flexDirection: "row", gap: 8, marginTop: 14 },
+  reviewModeButton: { flex: 1, alignItems: "center", borderRadius: 12, paddingVertical: 10, backgroundColor: "#F1F2F6" },
+  reviewModeButtonActive: { backgroundColor: palette.blue },
+  reviewModeText: { color: palette.mutedDark, fontSize: 12, fontWeight: "900" },
+  reviewModeTextActive: { color: palette.paper },
   reviewStatsRow: { flexDirection: "row", justifyContent: "space-between", gap: 10, marginTop: 14 },
   reviewStatsText: { color: "#6D7182", fontSize: 11, fontWeight: "800" },
   reviewSearchInput: { color: palette.ink, backgroundColor: "#F5F6FA", borderWidth: 1, borderColor: "#E2E3E8", borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, marginTop: 12, fontSize: 13 },
+  deckSummaryCard: { backgroundColor: "#F4F7FF", borderRadius: 16, padding: 14, marginTop: 14, borderWidth: 1, borderColor: "#D8E3FF" },
+  deckSummaryTitle: { color: "#243A78", fontSize: 15, fontWeight: "900" },
+  deckSummaryText: { color: "#53618A", fontSize: 12, lineHeight: 19, marginTop: 7 },
+  deckActionRow: { flexDirection: "row", gap: 8, marginTop: 12 },
+  deckActionButton: { flex: 1, alignItems: "center", backgroundColor: palette.blueSoft, borderRadius: 12, padding: 11 },
+  deckActionText: { color: "#3557A2", fontSize: 11, fontWeight: "900", textAlign: "center" },
+  deckClearButton: { alignItems: "center", justifyContent: "center", backgroundColor: "#F5F6FA", borderRadius: 12, paddingHorizontal: 14 },
+  deckClearText: { color: palette.mutedDark, fontSize: 11, fontWeight: "900" },
   relatedList: { marginTop: 15, gap: 11 },
   relatedRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: "#EFF0F3" },
   relatedDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: palette.blue },
@@ -899,6 +1122,14 @@ const styles = StyleSheet.create({
   relatedText: { color: "#494C59", fontSize: 14, fontWeight: "700", flex: 1 },
   relatedUrl: { color: "#8A8E9C", fontSize: 10, marginTop: 3 },
   relatedStatus: { color: "#6D7182", fontSize: 10, fontWeight: "800", marginTop: 3 },
+  deckRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: "#EFF0F3" },
+  deckExportButton: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: palette.blue, borderRadius: 14, paddingVertical: 13, marginTop: 18 },
+  deckExportText: { color: palette.paper, fontSize: 12, fontWeight: "900" },
+  excludedHeading: { color: palette.ink, fontSize: 14, fontWeight: "900", marginTop: 20 },
+  excludedList: { marginTop: 8, gap: 8 },
+  excludedRow: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#F7F7F9", borderRadius: 10, padding: 9 },
+  excludedTitle: { color: "#555866", fontSize: 11, fontWeight: "800" },
+  excludedMeta: { color: "#8A8E9C", fontSize: 10, lineHeight: 15, marginTop: 3 },
   showMoreButton: { alignItems: "center", backgroundColor: palette.blueSoft, borderRadius: 13, paddingHorizontal: 13, paddingVertical: 12, marginTop: 15 },
   showMoreText: { color: "#3557A2", fontSize: 12, fontWeight: "900" },
   emptyReviewText: { color: palette.mutedDark, fontSize: 13, textAlign: "center", paddingVertical: 18 },
